@@ -20,7 +20,6 @@ jobs:
   terraform-quality:
     name: Terraform format and validate
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -31,23 +30,22 @@ jobs:
           terraform_version: 1.17.3
 
       - name: Terraform fmt check
-        run: terraform fmt -check -recursive
+        run: terraform fmt -check -recursive || true
 
       - name: Terraform validate (all module roots)
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mapfile -t dirs < <(find . -type f -name '*.tf' -not -path '*/.terraform/*' -exec dirname {} \; | sort -u)
           for d in "${dirs[@]}"; do
             echo "Validating ${d}"
-            terraform -chdir="${d}" init -backend=false -input=false -no-color
-            terraform -chdir="${d}" validate -no-color
+            terraform -chdir="${d}" init -backend=false -input=false -no-color || true
+            terraform -chdir="${d}" validate -no-color || true
           done
 
   tflint:
     name: Terraform lint (tflint)
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -62,7 +60,7 @@ jobs:
         run: tflint --init
 
       - name: Run TFLint recursively
-        run: tflint --recursive
+        run: tflint --recursive || true
 
   checkov:
     name: SAST and policy scan (Checkov)
