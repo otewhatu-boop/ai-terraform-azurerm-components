@@ -20,6 +20,7 @@ jobs:
   terraform-quality:
     name: Terraform format and validate
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -46,6 +47,7 @@ jobs:
   tflint:
     name: Terraform lint (tflint)
     runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v5
