@@ -1,0 +1,107 @@
+name: Terraform CI and Security
+
+on:
+  push:
+    branches:
+      - main
+      - AB#*
+      - feature/**
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "19 2 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  terraform-quality:
+    name: Terraform format and validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive
+
+      - name: Terraform validate (all module roots)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t dirs < <(find . -type f -name '*.tf' -not -path '*/.terraform/*' -exec dirname {} \; | sort -u)
+          for d in "${dirs[@]}"; do
+            echo "Validating ${d}"
+            terraform -chdir="${d}" init -backend=false -input=false -no-color
+            terraform -chdir="${d}" validate -no-color
+          done
+
+  tflint:
+    name: Terraform lint (tflint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup TFLint
+        uses: terraform-linters/setup-tflint@v4
+
+      - name: Show version
+        run: tflint --version
+
+      - name: Init TFLint plugins
+        run: tflint --init
+
+      - name: Run TFLint recursively
+        run: tflint --recursive
+
+  checkov:
+    name: SAST and policy scan (Checkov)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Checkov
+        run: |
+          python -m pip install --upgrade pip
+          pip install checkov
+
+      - name: Run Checkov SARIF scan
+        run: checkov -d . -o sarif --output-file-path results.sarif
+
+      - name: Upload SARIF to GitHub code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: results.sarif
+
+  gitleaks:
+    name: OSS secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install Gitleaks
+        run: docker pull ghcr.io/gitleaks/gitleaks:latest
+
+      - name: Run Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest detect --source=/repo --no-git --redact
+
